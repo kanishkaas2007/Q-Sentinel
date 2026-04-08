@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, Cpu, Network, Zap, Waves, Settings2, BarChart2, Shield, Globe, Lock, AlertTriangle, CloudRain, Clock, Target, Layers, Play } from 'lucide-react';
 
+const API_BASE_URL = import.meta.env.PROD 
+  ? 'https://q-sentinel-backend-xtxg.onrender.com' 
+  : 'http://localhost:8000';
+
 const Dashboard = () => {
   const [activeTab, setActiveTab] = useState('input'); // 'input', 'output', 'topology', 'federated'
   const [gridData, setGridData] = useState({
@@ -19,7 +23,7 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (activeTab === 'benchmark' && !benchmarkData) {
-      fetch('http://localhost:8000/api/benchmark').then(r => r.json()).then(setBenchmarkData).catch(console.error);
+      fetch(`${API_BASE_URL}/api/benchmark`).then(r => r.json()).then(setBenchmarkData).catch(console.error);
     }
   }, [activeTab]);
 
@@ -50,7 +54,7 @@ const Dashboard = () => {
     const faultType = signalParams.faultType;
 
     try {
-      const response = await fetch('http://localhost:8000/api/analyze-signal', {
+      const response = await fetch(`${API_BASE_URL}/api/analyze-signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data, faultType })
