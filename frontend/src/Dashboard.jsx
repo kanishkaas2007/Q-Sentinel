@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Activity, Cpu, Network, Zap, Waves, Settings2, BarChart2, Shield, Globe, Lock, AlertTriangle, CloudRain, Clock, Target, Play } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.PROD
-  ? 'https://q-sentinel-backend-xtxg.onrender.com'
+  ? 'https://q-sentinel-backend-7v7r.onrender.com'
   : 'http://localhost:8000';
 
 const Dashboard = () => {
@@ -500,13 +500,13 @@ const Dashboard = () => {
                 <Cpu color="var(--accent-color)" size={28} />
               </div>
 
-              <div style={{ 
-                height: '350px', 
-                background: '#0a0a0f', 
-                borderRadius: '10px', 
-                border: `1px solid ${liveData.status.includes('Fault') ? 'var(--danger-color)' : 'rgba(255,255,255,0.1)'}`, 
-                position: 'relative', 
-                overflow: 'hidden', 
+              <div style={{
+                height: '350px',
+                background: '#0a0a0f',
+                borderRadius: '10px',
+                border: `1px solid ${liveData.status.includes('Fault') ? 'var(--danger-color)' : 'rgba(255,255,255,0.1)'}`,
+                position: 'relative',
+                overflow: 'hidden',
                 padding: '20px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -527,10 +527,10 @@ const Dashboard = () => {
                 <div style={{ display: 'flex', alignItems: 'center', marginBottom: '40px' }}>
                   <div style={{ width: '40px', fontWeight: 'bold' }}>|q1⟩</div>
                   <div style={{ height: '2px', background: 'white', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-around', position: 'relative' }}>
-                    
+
                     <div style={{ width: '40px', height: '40px', background: 'rgba(59,130,246,0.2)', border: '2px solid var(--accent-color)', display: 'flex', justifyContent: 'center', alignItems: 'center', borderRadius: '4px' }}>H</div>
                     <div className="animate-pulse" style={{ width: '40px', height: '40px', background: 'rgba(168,85,247,0.2)', border: '2px solid #a855f7', display: 'flex', justifyContent: 'center', alignItems: 'center', borderRadius: '4px' }}>Ry</div>
-                    
+
                     {/* CNOT Line */}
                     <div style={{ position: 'absolute', right: '16.5%', top: '-40px', height: '40px', width: '2px', background: 'white' }}></div>
                     <div style={{ width: '25px', height: '25px', background: 'transparent', border: '2px solid white', borderRadius: '50%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
@@ -548,13 +548,13 @@ const Dashboard = () => {
                     <div className="animate-pulse" style={{ width: '15px', height: '15px', background: 'white', borderRadius: '50%' }}></div>
                   </div>
                 </div>
-                
+
                 {/* Overlay Measurement */}
                 <div style={{ position: 'absolute', right: '30px', top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                   <div style={{ padding: '10px 20px', background: getStatusColor(liveData.status), borderRadius: '8px', fontWeight: 'bold', color: 'white', textAlign: 'center', transition: '0.3s' }}>
-                      M: {liveData.status.includes('Fault') ? '<-1>' : '<1>'}
-                   </div>
-                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'center' }}>Expectation Value</div>
+                  <div style={{ padding: '10px 20px', background: getStatusColor(liveData.status), borderRadius: '8px', fontWeight: 'bold', color: 'white', textAlign: 'center', transition: '0.3s' }}>
+                    M: {liveData.status.includes('Fault') ? '<-1>' : '<1>'}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'center' }}>Expectation Value</div>
                 </div>
 
               </div>
