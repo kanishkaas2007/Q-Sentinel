@@ -38,7 +38,9 @@ def load_grid_data(filepath):
     return X_tensor, y_tensor
 
 def train_model():
-    dataset_path = r"D:\.SREC\COMMON\.SELF-LEARNING\SELF-PROJECTS\Q-SENTINEL\pmu_advanced_dataset.csv"
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    dataset_path = os.path.join(BASE_DIR, '..', 'pmu_advanced_dataset.csv')
+    
     X_train, y_train = load_grid_data(dataset_path)
     
     dataset = data.TensorDataset(X_train, y_train)

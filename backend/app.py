@@ -53,7 +53,10 @@ def load_model():
     else:
         print("No Pre-trained Weights Found. Model Loaded with random initialization.")
         
-    dataset_path = r"C:\Users\HAMITHRA JOTHI D\Downloads\pmu_advanced_dataset.csv"
+    # Dynamically resolve path so it works identically on localhost and Render's linux cloud
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    dataset_path = os.path.join(BASE_DIR, '..', 'pmu_advanced_dataset.csv')
+    
     if os.path.exists(dataset_path):
         df = pd.read_csv(dataset_path)
         # Shuffle ONCE at startup! The CSV dataset is naturally sorted by location (e.g. the first 350 rows correspond to Substation B fault index 58). 

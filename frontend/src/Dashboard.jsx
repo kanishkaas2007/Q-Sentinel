@@ -413,7 +413,7 @@ const Dashboard = () => {
                 <Activity color="var(--accent-color)" size={28} />
               </div>
 
-              <p style={{ color: 'var(--text-secondary)', marginBottom: '15px' }}>Consuming <code>grid_dataset.csv</code> sequentially to simulate linear chronological telemetry events...</p>
+              <p style={{ color: 'var(--text-secondary)', marginBottom: '15px' }}>Consuming <code>pmu_advanced_dataset.csv</code> sequentially to simulate linear chronological telemetry events...</p>
 
               <div style={{
                 background: 'rgba(0,0,0,0.6)',
