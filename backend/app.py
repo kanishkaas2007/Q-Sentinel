@@ -58,9 +58,9 @@ def load_model():
     dataset_path = os.path.join(BASE_DIR, '..', 'pmu_advanced_dataset.csv')
     
     if os.path.exists(dataset_path):
-        df = pd.read_csv(dataset_path)
-        # Shuffle ONCE at startup! The CSV dataset is naturally sorted by location (e.g. the first 350 rows correspond to Substation B fault index 58). 
-        # By randomizing the dataframe order ONCE, our sequential Iterator starts at row 0 and steps through perfectly, simulating widespread geographic faults logically!
+        # Render Free Tier only has 512MB RAM! PyTorch + PennyLane takes 300MB+.
+        # We cap the load to 5,000 rows. This guarantees no memory limits are breached.
+        df = pd.read_csv(dataset_path, nrows=5000)
         global_dataset = df.sample(frac=1, random_state=42).reset_index(drop=True)
         
         global_dataset.fillna(0, inplace=True)
