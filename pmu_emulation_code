@@ -1,0 +1,46 @@
+import time
+import math
+import random
+import csv
+
+def generate_pmu_data(t, node_id):
+    # Nominal values
+    base_voltage = 230
+    base_freq = 50
+
+    # Normal operation
+    voltage = base_voltage + 5 * math.sin(t) + random.gauss(0, 0.5)
+    angle = 30 + 10 * math.sin(t / 2) + random.gauss(0, 0.2)
+    frequency = base_freq + 0.2 * math.sin(t / 3)
+
+    # Fault simulation
+    fault_type = "no_fault"
+    if random.random() < 0.05:
+        voltage *= 0.6
+        fault_type = "line_outage"
+    elif random.random() < 0.1:
+        voltage *= 1.3
+        fault_type = "load_change"
+
+    return {
+        "timestamp": time.time(),
+        "node_id": node_id,
+        "voltage": voltage,
+        "angle": angle,
+        "frequency": frequency,
+        "fault": fault_type
+    }
+
+# Generate dataset
+with open("pmu_advanced_dataset.csv", "w", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["timestamp", "node_id", "voltage", "angle", "frequency", "fault"])
+
+    t = 0
+    for i in range(200000):  # large dataset
+        for node in range(3):  # multi-node
+            data = generate_pmu_data(t, node)
+            writer.writerow(data.values())
+        t += 0.05
+
+print("Advanced PMU dataset generated!")

@@ -33,15 +33,11 @@ class QSentinelQNN(nn.Module):
     def __init__(self):
         super(QSentinelQNN, self).__init__()
         
-        # Classical Pre-processor: 1D-Conv Layer to reduce signal noise
-        # Assuming input shape is (batch_size, 1, 64) -> 64 raw samples (Voltage/Current/Phase)
-        self.conv = nn.Sequential(
-            nn.Conv1d(in_channels=1, out_channels=4, kernel_size=3, padding=1),
+        # Classical Pre-processor: map 3 tabular features to 16 for amplitude encoding
+        self.fc_pre = nn.Sequential(
+            nn.Linear(3, 8),
             nn.ReLU(),
-            nn.MaxPool1d(kernel_size=2),  # Output size: 32
-            nn.Conv1d(in_channels=4, out_channels=1, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool1d(kernel_size=2)   # Output size: 16 (fits 4 qubits amplitude encoding)
+            nn.Linear(8, 16)
         )
         
         weight_shapes = {"weights": (n_qubits,)}
@@ -51,13 +47,12 @@ class QSentinelQNN(nn.Module):
         self.fc = nn.Sequential(
             nn.Linear(n_qubits, 16),
             nn.ReLU(),
-            nn.Linear(16, 4),  # Output: 4 classes (Normal, Soft Fault, Hard Fault, Noise)
-            nn.Softmax(dim=1)
+            nn.Linear(16, 3)  # Output: 3 classes (no_fault, load_change, line_outage)
         )
 
     def forward(self, x):
-        x = self.conv(x)
-        x = x.view(x.size(0), -1)  # Flatten to (batch, 16)
+        x = self.fc_pre(x)
+        x = x + 1e-5 # prevent exact zero vector
         x = self.qlayer(x)         # Output (batch, 4)
         x = self.fc(x)
         return x
@@ -66,7 +61,7 @@ if __name__ == "__main__":
     print("Initializing Q-Sentinel Hybrid Model...")
     model = QSentinelQNN()
     
-    # Mock data: 1 channel, 64 time samples
-    dummy_input = torch.randn(2, 1, 64)
+    # Mock data: 3 features (Voltage, Angle, Fault_Location)
+    dummy_input = torch.randn(2, 3)
     output = model(dummy_input)
     print(f"Model Output Probabilities: {output}")
