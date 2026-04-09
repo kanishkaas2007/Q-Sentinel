@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Activity, Cpu, Network, Zap, Waves, Settings2, BarChart2, Shield, Globe, Lock, AlertTriangle, CloudRain, Clock, Target, Play } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.PROD
-  ? 'https://q-sentinel-backend-7v7r.onrender.com'
+  ? 'https://q-sentinel-backend-code.onrender.com'
   : 'http://localhost:8000';
 
 const Dashboard = () => {
