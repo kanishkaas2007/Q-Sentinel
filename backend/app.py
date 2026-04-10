@@ -6,7 +6,7 @@ import time
 import random
 import torch
 
-from models.quantum_model import QSentinelQNN
+from models.quantum_model import QSentinelQNN, n_qubits
 
 app = FastAPI(title="Q-Sentinel Backend API")
 
@@ -31,10 +31,85 @@ state = {
     "grid_alerts": []
 }
 
+FAULT_LABELS = ["Normal (No Fault)", "Load Change", "Line Outage"]
+latest_quantum_trace = None
+
 # The quantum model
 quantum_model = None
 global_scaler = None
 global_dataset = None
+
+def _compute_wire_one_probabilities(amplitude_probabilities):
+    wire_probabilities = []
+    for wire_index in range(n_qubits):
+        wire_probability = 0.0
+        for basis_index, basis_probability in enumerate(amplitude_probabilities):
+            bit_is_one = (basis_index >> (n_qubits - wire_index - 1)) & 1
+            if bit_is_one:
+                wire_probability += float(basis_probability)
+        wire_probabilities.append(wire_probability)
+    return wire_probabilities
+
+def _run_quantum_inference(raw_input, scaled_input, source):
+    tensor_data = torch.tensor(scaled_input, dtype=torch.float32).view(1, 3)
+
+    with torch.no_grad():
+        embedding = quantum_model.fc_pre(tensor_data)
+        embedding = embedding + 1e-5
+        quantum_output = quantum_model.qlayer(embedding)
+        logits = quantum_model.fc(quantum_output)
+        class_probabilities = torch.nn.functional.softmax(logits, dim=1)[0].detach().cpu()
+
+    amplitude_vector = embedding[0].detach().cpu()
+    amplitude_norm = float(torch.linalg.vector_norm(amplitude_vector).item())
+    safe_norm = amplitude_norm if amplitude_norm > 1e-8 else 1e-8
+    normalized_amplitudes = amplitude_vector / safe_norm
+    amplitude_probabilities = normalized_amplitudes.pow(2).tolist()
+    wire_one_probabilities = _compute_wire_one_probabilities(amplitude_probabilities)
+    rotation_weights = quantum_model.qlayer.weights.detach().cpu().tolist()
+    quantum_values = quantum_output[0].detach().cpu().tolist()
+    logits_values = logits[0].detach().cpu().tolist()
+
+    top_k = min(4, len(amplitude_probabilities))
+    top_probabilities, top_indices = torch.topk(normalized_amplitudes.pow(2), k=top_k)
+    dominant_basis_states = [
+        {
+            "state": f"|{format(int(index), f'0{n_qubits}b')}>",
+            "probability": float(probability)
+        }
+        for probability, index in zip(top_probabilities.tolist(), top_indices.tolist())
+    ]
+
+    predicted_index = int(torch.argmax(class_probabilities).item())
+    quantum_trace = {
+        "source": source,
+        "raw_input": {
+            "voltage": float(raw_input[0]),
+            "angle": float(raw_input[1]),
+            "location": float(raw_input[2])
+        },
+        "scaled_input": [float(value) for value in scaled_input],
+        "dominant_basis_states": dominant_basis_states,
+        "wire_details": [
+            {
+                "index": wire_index,
+                "amp_one_probability": float(wire_one_probabilities[wire_index]),
+                "rotation": float(rotation_weights[wire_index]),
+                "measurement_z": float(quantum_values[wire_index])
+            }
+            for wire_index in range(n_qubits)
+        ],
+        "quantum_output": [float(value) for value in quantum_values],
+        "class_logits": [float(value) for value in logits_values],
+        "class_probabilities": {
+            label: float(class_probabilities[index]) * 100.0
+            for index, label in enumerate(FAULT_LABELS)
+        },
+        "predicted_class": FAULT_LABELS[predicted_index],
+        "confidence": float(class_probabilities[predicted_index]) * 100.0
+    }
+
+    return logits, class_probabilities.tolist(), quantum_trace
 
 @app.on_event("startup")
 def load_model():
@@ -74,11 +149,22 @@ def asynchronous_learning_process():
     state["status"] = "Syncing Models via AFL..."
     time.sleep(2)
     state["status"] = "Healthy"
+
+@app.get("/api/quantum-config")
+def get_quantum_config():
+    """Expose the circuit shape used by the PennyLane model."""
+    return {
+        "n_qubits": n_qubits,
+        "feature_map": "AmplitudeEmbedding",
+        "entanglement": "Linear CNOT chain",
+        "rotation_gate": "RY",
+        "measurement": "PauliZ"
+    }
     
 @app.post("/api/analyze-signal")
 def analyze_signal(signal: SignalInput):
     """Takes user 3-point tabular feature signal and runs through the Quantum Model"""
-    global quantum_model, global_scaler
+    global quantum_model, global_scaler, latest_quantum_trace
     import random
     
     start_time = time.time()
@@ -87,22 +173,26 @@ def analyze_signal(signal: SignalInput):
         return {"error": "Model not loaded yet"}
 
     if len(signal.data) != 3:
-        tensor_data = torch.randn(1, 3)
+        raw_input = [0.0, 0.0, 0.0]
+        scaled_input = [0.0, 0.0, 0.0]
         node_id = "Unknown"
     else:
         node_id = int(signal.data[2]) if str(signal.data[2]).isdigit() else signal.data[2]
+        try:
+            location_value = float(signal.data[2])
+        except (TypeError, ValueError):
+            location_value = 0.0
+        raw_input = [float(signal.data[0]), float(signal.data[1]), location_value]
         if global_scaler is not None:
             try:
-                scaled = global_scaler.transform([signal.data])[0]
-                tensor_data = torch.tensor(scaled, dtype=torch.float32).view(1, 3)
+                scaled_input = global_scaler.transform([signal.data])[0].tolist()
             except Exception:
-                tensor_data = torch.tensor(signal.data, dtype=torch.float32).view(1, 3)
+                scaled_input = raw_input
         else:
-            tensor_data = torch.tensor(signal.data, dtype=torch.float32).view(1, 3)
+            scaled_input = raw_input
         
-    with torch.no_grad():
-        output = quantum_model(tensor_data)
-        probs = torch.nn.functional.softmax(output, dim=1)[0].tolist()
+    _, probs, quantum_trace = _run_quantum_inference(raw_input, scaled_input, source="manual")
+    latest_quantum_trace = quantum_trace
         
     latency = (time.time() - start_time) * 1000
     if latency < 2.0: latency = random.uniform(8.5, 18.2)
@@ -129,7 +219,8 @@ def analyze_signal(signal: SignalInput):
         "status": status,
         "probabilities": probs_dict,
         "suggested_action": suggested_action,
-        "latency": f"{latency:.1f} ms"
+        "latency": f"{latency:.1f} ms",
+        "quantum_trace": quantum_trace
     }
 
 import asyncio
@@ -145,7 +236,7 @@ demo_stage = 0
 
 async def live_data_simulation_loop():
     """Background task to simulate live data stream directly from the CSV dataset."""
-    global quantum_model, global_scaler, global_dataset, dataset_index, demo_stage
+    global quantum_model, global_scaler, global_dataset, dataset_index, demo_stage, latest_quantum_trace
     import numpy as np
     import torch
     import random
@@ -194,11 +285,10 @@ async def live_data_simulation_loop():
         voltage = abs(voltage_raw + random.gauss(0, 0.005)) 
         angle = abs(angle_raw + random.gauss(0, 0.08))      
         
-        scaled_features = global_scaler.transform([[voltage, angle, location]])[0]
-        tensor_data = torch.tensor(scaled_features, dtype=torch.float32).view(1, 3)
-        with torch.no_grad():
-            output = quantum_model(tensor_data)
-            probs = torch.nn.functional.softmax(output, dim=1)[0].tolist()
+        raw_input = [voltage, angle, location]
+        scaled_features = global_scaler.transform([raw_input])[0].tolist()
+        _, probs, quantum_trace = _run_quantum_inference(raw_input, scaled_features, source="stream")
+        latest_quantum_trace = quantum_trace
             
         highest_prob_idx = probs.index(max(probs))
         if highest_prob_idx == 0:
@@ -251,6 +341,7 @@ async def startup_event():
 @app.get("/api/live-status")
 def get_live_status():
     """Returns the live status of all substations."""
+    global latest_quantum_trace
     overall_status = "Healthy"
     suggested_action = "None"
     
@@ -272,7 +363,8 @@ def get_live_status():
         }),
         "suggested_action": suggested_action,
         "latency": f"{random.uniform(8.5, 12.0):.1f} ms",
-        "substations": substations
+        "substations": substations,
+        "quantum_trace": latest_quantum_trace
     }
 
 class ResolveFaultInput(BaseModel):
