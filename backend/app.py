@@ -6,7 +6,7 @@ import time
 import random
 import torch
 
-from models.quantum_model import QSentinelQNN, n_qubits
+from .models.quantum_model import QSentinelQNN, n_qubits
 
 app = FastAPI(title="Q-Sentinel Backend API")
 
@@ -38,6 +38,11 @@ latest_quantum_trace = None
 quantum_model = None
 global_scaler = None
 global_dataset = None
+
+# Index lists for live data sampling
+global_fault_indices = []
+global_warning_indices = []
+global_healthy_indices = []
 
 def _compute_wire_one_probabilities(amplitude_probabilities):
     wire_probabilities = []
@@ -114,6 +119,7 @@ def _run_quantum_inference(raw_input, scaled_input, source):
 @app.on_event("startup")
 def load_model():
     global quantum_model, global_scaler, global_dataset
+    global global_fault_indices, global_warning_indices, global_healthy_indices
     import os
     import pandas as pd
     from sklearn.preprocessing import StandardScaler
@@ -139,6 +145,14 @@ def load_model():
         global_dataset = df.sample(frac=1, random_state=42).reset_index(drop=True)
         
         global_dataset.fillna(0, inplace=True)
+        
+        # Pre-compute indices for weighted fault-skewed sampling
+        global_fault_indices = global_dataset[global_dataset['fault'] == 'line_outage'].index.tolist()
+        global_warning_indices = global_dataset[global_dataset['fault'] == 'load_change'].index.tolist()
+        global_healthy_indices = global_dataset[global_dataset['fault'] == 'no_fault'].index.tolist()
+        
+        print(f"Fault indices: {len(global_fault_indices)}, Warning: {len(global_warning_indices)}, Healthy: {len(global_healthy_indices)}")
+        
         X = global_dataset[['voltage', 'angle', 'node_id']].values
         global_scaler = StandardScaler()
         global_scaler.fit(X)
@@ -231,12 +245,13 @@ substations = {
     "Urban Load Center": {"state": "Healthy", "probs": {"Healthy": 100, "Warning": 0, "Critical": 0}, "latest_readings": {"voltage": 230.0, "angle": 30.0, "location": 2}}
 }
 
-dataset_index = 0
-demo_stage = 0
+fault_ptr = 0
+warning_ptr = 0
+healthy_ptr = 0
 
 async def live_data_simulation_loop():
     """Background task to simulate live data stream directly from the CSV dataset."""
-    global quantum_model, global_scaler, global_dataset, dataset_index, demo_stage, latest_quantum_trace
+    global quantum_model, global_scaler, global_dataset, latest_quantum_trace, fault_ptr, warning_ptr, healthy_ptr, global_fault_indices, global_warning_indices, global_healthy_indices
     import numpy as np
     import torch
     import random
@@ -248,33 +263,22 @@ async def live_data_simulation_loop():
         if quantum_model is None or global_dataset is None:
             continue
             
-        # Sample sequentially in order for exactly ONE row for the entire grid event
-        if dataset_index >= len(global_dataset):
-            dataset_index = 0 # loop back to start if we exceed
+        # Skewed sampling: 75% fault, 20% warning, 5% healthy (more faults)
+        category = np.random.choice(['fault', 'warning', 'healthy'], p=[0.75, 0.20, 0.05])
+        
+        if category == 'fault' and len(global_fault_indices) > 0:
+            row_idx = global_fault_indices[fault_ptr % len(global_fault_indices)]
+            fault_ptr += 1
+        elif category == 'warning' and len(global_warning_indices) > 0:
+            row_idx = global_warning_indices[warning_ptr % len(global_warning_indices)]
+            warning_ptr += 1
+        elif len(global_healthy_indices) > 0:
+            row_idx = global_healthy_indices[healthy_ptr % len(global_healthy_indices)]
+            healthy_ptr += 1
+        else:
+            continue  # Skip if no data
             
-        # Artificial Anomaly Accelerator (For Presentation/Demo Purposes)
-        # The true dataset is 90% healthy. To force an immediate demo progression, we hijack the first 3 pings:
-        while True:
-            row = global_dataset.iloc[dataset_index]
-            dataset_index += 1
-            if dataset_index >= len(global_dataset):
-                dataset_index = 0
-                
-            raw_fault = getattr(row, 'fault', None) or row.get('fault', 'no_fault')
-            
-            if demo_stage == 0 and raw_fault != 'load_change':
-                continue
-            if demo_stage == 1 and raw_fault != 'line_outage':
-                continue
-            if demo_stage == 2 and raw_fault != 'no_fault':
-                continue
-                
-            if demo_stage > 2 and raw_fault == 'no_fault':
-                if random.random() < 0.85: # 85% chance to skip a boring healthy reading and fast-forward to a fault
-                    continue
-            break
-            
-        demo_stage += 1
+        row = global_dataset.iloc[row_idx]
             
         voltage_raw = float(row['voltage'])
         angle_raw = float(row['angle'])
@@ -336,7 +340,10 @@ async def live_data_simulation_loop():
 
 @app.on_event("startup")
 async def startup_event():
-    asyncio.create_task(live_data_simulation_loop())
+    try:
+        asyncio.create_task(live_data_simulation_loop())
+    except Exception as exc:
+        print(f"Startup background task failed: {exc}")
 
 @app.get("/api/live-status")
 def get_live_status():

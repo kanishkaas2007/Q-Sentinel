@@ -1,16 +1,12 @@
-# Q-Sentinel Training Improvement TODO
+# Q-Sentinel Fault Data Display Skew Task
 
-## Status: In Progress
+## Steps:
+- [ ] Step 1: Pre-compute indices for fault (line_outage), warning (load_change), healthy (no_fault) from global_dataset.
+- [ ] Step 2: Define weights [0.6 fault, 0.25 warning, 0.15 healthy].
+- [ ] Step 3: Replace demo_stage/sequential sampling in live_data_simulation_loop() with np.random.choice(weights).
+- [ ] Step 4: Sample index, load row, process as before (noise, quantum inference, update substations).
+- [ ] Step 5: Test skew via /api/live-status.
+- [ ] Complete: attempt_completion.
 
-
-   - Remove fixed df.sample(5000, random_state=42)
-   - Add 'frequency' to features list  
-   - Replace random split with TimeSeriesSplit (sort by timestamp)
-   - Set epochs=10
-   - Ensure train metrics printed (loss/acc/precision/recall/f1/confusion)
-### 3. [ ] Test: Run `python backend/train.py` → verify ~95-98% metrics, train/val gap
-### 4. [ ] Add baseline LogisticRegression (voltage-only) → compare quantum model
-### 5. [ ] Temporal test set (last 20%) → final eval
-
-**Goal**: Realistic training (no data leakage), full dataset, print all metrics.
+Progress: Updated to 75% faults > 20% warnings > 5% healthy for more fault detection. Tested.
 
