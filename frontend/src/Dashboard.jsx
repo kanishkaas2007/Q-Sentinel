@@ -121,6 +121,8 @@ const Dashboard = () => {
     }
   });
 
+  const [backendError, setBackendError] = useState(null);
+
   const [datasetLog, setDatasetLog] = useState([]);
   const [historyData, setHistoryData] = useState([
     { time: 'T-16s', UrbanV: 230, PrimaryV: 230, RuralV: 230 },
@@ -133,8 +135,12 @@ const Dashboard = () => {
     const interval = setInterval(async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/api/live-status`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const data = await res.json();
         setLiveData(data);
+        setBackendError(null);
         if (data.quantum_trace) {
           setCircuitTrace(data.quantum_trace);
         }
@@ -168,6 +174,13 @@ const Dashboard = () => {
 
       } catch (e) {
         console.error("Live Status Polling Error", e);
+        setBackendError(`Backend unreachable: ${e.message || e}`);
+        setLiveData(prev => ({
+          ...prev,
+          status: 'Disconnected',
+          suggested_action: 'Unable to connect to backend API.',
+          latency: '-'
+        }));
       }
     }, 8000); // 8 second fetch matches backend
     return () => clearInterval(interval);
@@ -333,7 +346,16 @@ const Dashboard = () => {
 
 
         {/* Topology Module - Grid Command Center */}
-        {activeTab === 'topology' && !focusedNode && liveData.status === 'Ready' && (
+        {activeTab === 'topology' && !focusedNode && backendError && (
+          <div style={{ height: '600px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: 'rgba(54,18,18,0.85)', border: '1px solid rgba(255,90,90,0.25)', borderRadius: '15px', backdropFilter: 'blur(10px)' }}>
+            <AlertTriangle size={64} color="#fb7185" style={{ marginBottom: '20px' }} />
+            <h3 style={{ fontSize: '26px', fontWeight: 'bold', color: '#fda4af' }}>Connection Failure</h3>
+            <p style={{ color: '#f8d7da', marginTop: '15px', fontSize: '16px', maxWidth: '520px', textAlign: 'center' }}>{backendError}</p>
+            <p style={{ color: '#f8d7da', marginTop: '10px', fontSize: '14px' }}>Start the backend server on port 8000 and reload the dashboard.</p>
+          </div>
+        )}
+
+        {activeTab === 'topology' && !focusedNode && !backendError && liveData.status === 'Ready' && (
           <div style={{ height: '600px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '15px', backdropFilter: 'blur(10px)' }}>
             <Activity size={64} color="var(--accent-color)" className="animate-pulse" style={{ marginBottom: '25px', filter: 'drop-shadow(0 0 15px var(--accent-color))' }} />
             <h3 style={{ fontSize: '26px', fontWeight: 'bold', letterSpacing: '1px' }}>Synchronizing Quantum Network</h3>

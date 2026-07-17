@@ -6,7 +6,7 @@ import time
 import random
 import torch
 
-from .models.quantum_model import QSentinelQNN, n_qubits
+from models.quantum_model import QSentinelQNN, n_qubits
 
 app = FastAPI(title="Q-Sentinel Backend API")
 
@@ -144,6 +144,7 @@ def load_model():
         df = pd.read_csv(dataset_path, nrows=5000)
         global_dataset = df.sample(frac=1, random_state=42).reset_index(drop=True)
         
+        global_dataset['fault'] = global_dataset['fault'].replace({0: 'no_fault', 1: 'load_change', 2: 'line_outage'})
         global_dataset.fillna(0, inplace=True)
         
         # Pre-compute indices for weighted fault-skewed sampling

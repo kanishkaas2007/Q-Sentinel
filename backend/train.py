@@ -21,10 +21,14 @@ def load_grid_data(filepath):
     df = pd.read_csv(filepath)
     df = df.sample(n=5000, random_state=None)  # Keep 5000 samples, no fixed seed for variability
     df = df.reset_index(drop=True)  # Reset index after sampling
+    # Normalize any numeric fault encodings to string labels before adding noise
+    df['fault'] = df['fault'].replace({0: 'no_fault', 1: 'load_change', 2: 'line_outage'})
     # Add ~3% label noise for realistic ~96-97% accuracy
     noise_idx = np.random.choice(len(df), size=int(0.03 * len(df)), replace=False)
-    df.loc[noise_idx, 'fault'] = np.random.randint(0, 3, size=len(noise_idx))
+    df.loc[noise_idx, 'fault'] = np.random.choice(['no_fault', 'load_change', 'line_outage'], size=len(noise_idx))
     df['fault'] = df['fault'].map({'no_fault': 0, 'load_change': 1, 'line_outage': 2})
+    if df['fault'].isna().any():
+        df['fault'] = df['fault'].fillna(0).astype(int)
     df.fillna(0, inplace=True)
     
     features = ['voltage', 'angle', 'node_id']
